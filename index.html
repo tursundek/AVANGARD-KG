@@ -149,7 +149,7 @@ Avangard KG,
   <link rel="preload" as="image" href="https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1800&q=85"
     imagesrcset="https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=800&q=85 800w, https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1200&q=85 1200w, https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1800&q=85 1800w"
     imagesizes="100vw" fetchpriority="high">
-  <link rel="stylesheet" href="assets/app.css?v=36">
+  <link rel="stylesheet" href="assets/app.css?v=37">
   <script>
     // Diagnostics: open the site with #debug at the end of the address to see why effects may be
     // off on a phone (motion setting, browser version, script errors). Invisible otherwise.
@@ -160,7 +160,7 @@ Avangard KG,
       window.addEventListener('load',function(){setTimeout(function(){
         var m=null;try{m=localStorage.getItem('avMotion');}catch(e){m='(blocked)';}
         var rows=[['Уменьшение движения',matchMedia('(prefers-reduced-motion: reduce)').matches?'ВКЛЮЧЕНО':'выключено'],
-          ['Выбор на экране входа',m||'нет'],['Анимации сайта',document.documentElement.classList.contains('motion-on')||!matchMedia('(prefers-reduced-motion: reduce)').matches?'работают':'выключены'],
+          ['Нажата «Войти на сайт»',m==='on'?'да':'нет'],['Анимации сайта',document.documentElement.classList.contains('motion-on')||!matchMedia('(prefers-reduced-motion: reduce)').matches?'работают':'выключены'],
           ['Экран',innerWidth+'×'+innerHeight+' @'+devicePixelRatio],['Браузер',navigator.userAgent],['Ошибки',errs.length?errs.join(' | '):'нет']];
         var b=document.createElement('div');
         b.style.cssText='position:fixed;left:10px;right:10px;top:10px;z-index:99999;padding:14px;border-radius:14px;background:#fff;color:#000;font:13px/1.45 system-ui,sans-serif;box-shadow:0 10px 40px rgba(0,0,0,.5)';
@@ -179,6 +179,9 @@ Avangard KG,
         var motion=null;try{motion=localStorage.getItem('avMotion');}catch(e){}
         if(motion==='on')d.classList.add('motion-on');
         if(matchMedia('(prefers-reduced-motion: reduce)').matches&&motion!=='on')return;
+        // iPhone/iPad first show the "Войти на сайт" screen (app.js); the intro plays after the tap.
+        var ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+        if(ios&&!sessionStorage.getItem('avEntered'))return;
         if(sessionStorage.getItem('avIntro'))return;
         sessionStorage.setItem('avIntro','1');
         // The intro collapses into the black hole, so it needs the hole's screen position.
@@ -700,6 +703,6 @@ Avangard KG,
   </div>
 
   <script src="assets/cosmos.js?v=24" defer></script>
-  <script src="assets/app.js?v=24" defer></script>
+  <script src="assets/app.js?v=25" defer></script>
 </body>
 </html>

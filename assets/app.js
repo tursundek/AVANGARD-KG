@@ -8,32 +8,33 @@
   const prefersReduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const reduced = prefersReduce && motionChoice !== 'on';
 
-  /* ---------- Entry screen ----------
-     When the phone asks for reduced motion (iPhone: Settings → Accessibility → Motion), every
-     effect is off. Ask once: "Войти с анимацией" remembers the choice and reloads the page with
-     the intro and all effects; "Без анимации" keeps the calm version. Runs first, so it shows
-     even if something later on the page fails. */
-  if (prefersReduce && motionChoice === null) {
+  /* ---------- Entry screen (iPhone / iPad only) ----------
+     A clean welcome screen with one "Войти на сайт" button, once per visit. The tap turns the
+     effects on even when the phone's "Reduce Motion" setting would switch them off, then the
+     page restarts with the logo intro. Android and computers open the site directly.
+     Runs first, so it shows even if something later on the page fails. */
+  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  let entered = false;
+  try { entered = !!sessionStorage.getItem('avEntered'); } catch (e) { entered = true; }
+  if (isIOS && !entered) {
     const entry = document.createElement('div');
     entry.className = 'entry'; entry.setAttribute('role', 'dialog'); entry.setAttribute('aria-modal', 'true'); entry.setAttribute('aria-label', 'Вход на сайт');
     entry.innerHTML = `<div class="entry-card">
       <img src="assets/brand/logo-192.png?v=3" alt="" width="96" height="96">
       <h2>Avangard KG</h2>
-      <p>На вашем телефоне включено «Уменьшение движения», поэтому эффекты сайта выключены. Показать сайт с анимацией?</p>
-      <button class="btn btn-primary" type="button" data-motion="on"><span>Войти с анимацией</span><i aria-hidden="true">→</i></button>
-      <button class="entry-skip" type="button" data-motion="off">Без анимации</button>
+      <p>Строительная компания · Нарын</p>
+      <button class="btn btn-primary" type="button"><span>Войти на сайт</span><i aria-hidden="true">→</i></button>
     </div>`;
     document.body.append(entry);
-    entry.addEventListener('click', e => {
-      const b = e.target.closest('[data-motion]');
-      if (!b) return;
-      try { localStorage.setItem('avMotion', b.dataset.motion); } catch (err) {}
-      if (b.dataset.motion === 'on') {
-        try { sessionStorage.removeItem('avIntro'); } catch (err) {}
-        location.reload();
-      } else entry.remove();
+    entry.querySelector('button').addEventListener('click', () => {
+      try {
+        localStorage.setItem('avMotion', 'on');
+        sessionStorage.setItem('avEntered', '1');
+        sessionStorage.removeItem('avIntro');
+      } catch (err) {}
+      location.reload();
     });
-    entry.querySelector('[data-motion="on"]').focus({ preventScroll: true });
+    entry.querySelector('button').focus({ preventScroll: true });
   }
   const fine = matchMedia('(hover:hover) and (pointer:fine)');
   const phone = matchMedia('(max-width:700px)');

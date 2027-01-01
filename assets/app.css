@@ -721,7 +721,7 @@ html.js .faq-item.slide{transform:translate3d(calc((1 - var(--t,1)) * var(--side
 
 /* ---------- Reduced motion: everything visible, nothing moves ---------- */
 /* Reduced motion (phone setting): everything visible, nothing moves, unless the visitor chose
-   "Войти с анимацией" on the entry screen (html.motion-on). */
+   "Войти на сайт" on the iPhone entry screen (html.motion-on). */
 @media(prefers-reduced-motion:reduce){
   html:not(.motion-on){scroll-behavior:auto}
   html:not(.motion-on) *,html:not(.motion-on) *::before,html:not(.motion-on) *::after{animation:none!important;transition:none!important}
@@ -743,8 +743,7 @@ html.js .faq-item.slide{transform:translate3d(calc((1 - var(--t,1)) * var(--side
 .gears.is-dim .g-orbit,body.at-footer .gears .g-orbit,body:not(.past-hero) .gears .g-orbit{animation-play-state:paused}
 @media(max-width:700px){body:not(.past-hero) .crane .c-measure{animation-play-state:paused}}
 
-/* ---------- Entry screen (only when the phone asks for reduced motion) ----------
-   Asks once whether to show the site with its animations; the choice is remembered. */
+/* ---------- Entry screen (iPhone/iPad only): logo + one "Войти на сайт" button ---------- */
 .entry{position:fixed;inset:0;z-index:1200;display:flex;align-items:center;justify-content:center;padding:24px;
   background:radial-gradient(ellipse 70% 55% at 50% 45%,rgba(25,120,190,.22),transparent 70%),rgba(5,8,12,.96)}
 .entry-card{width:min(420px,100%);text-align:center}
