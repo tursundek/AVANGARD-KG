@@ -149,13 +149,37 @@ Avangard KG,
   <link rel="preload" as="image" href="https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1800&q=85"
     imagesrcset="https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=800&q=85 800w, https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1200&q=85 1200w, https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1800&q=85 1800w"
     imagesizes="100vw" fetchpriority="high">
-  <link rel="stylesheet" href="assets/app.css?v=35">
+  <link rel="stylesheet" href="assets/app.css?v=36">
+  <script>
+    // Diagnostics: open the site with #debug at the end of the address to see why effects may be
+    // off on a phone (motion setting, browser version, script errors). Invisible otherwise.
+    (function(){
+      var errs=[];
+      window.addEventListener('error',function(e){errs.push((e.message||'error')+' @'+((e.filename||'').split('/').pop())+':'+(e.lineno||''));});
+      if(location.hash!=='#debug')return;
+      window.addEventListener('load',function(){setTimeout(function(){
+        var m=null;try{m=localStorage.getItem('avMotion');}catch(e){m='(blocked)';}
+        var rows=[['Уменьшение движения',matchMedia('(prefers-reduced-motion: reduce)').matches?'ВКЛЮЧЕНО':'выключено'],
+          ['Выбор на экране входа',m||'нет'],['Анимации сайта',document.documentElement.classList.contains('motion-on')||!matchMedia('(prefers-reduced-motion: reduce)').matches?'работают':'выключены'],
+          ['Экран',innerWidth+'×'+innerHeight+' @'+devicePixelRatio],['Браузер',navigator.userAgent],['Ошибки',errs.length?errs.join(' | '):'нет']];
+        var b=document.createElement('div');
+        b.style.cssText='position:fixed;left:10px;right:10px;top:10px;z-index:99999;padding:14px;border-radius:14px;background:#fff;color:#000;font:13px/1.45 system-ui,sans-serif;box-shadow:0 10px 40px rgba(0,0,0,.5)';
+        b.innerHTML='<b>Диагностика Avangard KG</b>'+rows.map(function(r){return '<div><b>'+r[0]+':</b> '+String(r[1]).replace(/</g,'&lt;')+'</div>';}).join('')+'<button style="margin-top:8px;padding:8px 14px" onclick="localStorage.removeItem(\'avMotion\');location.hash=\'\';location.reload()">Сбросить выбор</button>';
+        document.body.appendChild(b);
+      },1500);});
+    })();
+  </script>
   <script>
     // Enables entrance styles only when scripts run; text stays visible otherwise.
     (function(){
       var d=document.documentElement;d.classList.add('js');
       try{
-        if(matchMedia('(prefers-reduced-motion: reduce)').matches||sessionStorage.getItem('avIntro'))return;
+        // A visitor whose phone asks for reduced motion can still choose animations on the entry
+        // screen; that choice (localStorage avMotion=on) turns them back on.
+        var motion=null;try{motion=localStorage.getItem('avMotion');}catch(e){}
+        if(motion==='on')d.classList.add('motion-on');
+        if(matchMedia('(prefers-reduced-motion: reduce)').matches&&motion!=='on')return;
+        if(sessionStorage.getItem('avIntro'))return;
         sessionStorage.setItem('avIntro','1');
         // The intro collapses into the black hole, so it needs the hole's screen position.
         var w=innerWidth,h=innerHeight,x,y;
@@ -675,7 +699,7 @@ Avangard KG,
     </a>
   </div>
 
-  <script src="assets/cosmos.js?v=23" defer></script>
-  <script src="assets/app.js?v=23" defer></script>
+  <script src="assets/cosmos.js?v=24" defer></script>
+  <script src="assets/app.js?v=24" defer></script>
 </body>
 </html>

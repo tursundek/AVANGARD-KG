@@ -646,7 +646,7 @@ html.js [data-reveal=blur].in{filter:none}
   html.js [data-reveal=left]{transform:translate3d(-56px,0,0)}
   html.js [data-reveal=right]{transform:translate3d(56px,0,0)}
 }
-@media(prefers-reduced-motion:reduce){html.js [data-reveal]{filter:none!important}}
+@media(prefers-reduced-motion:reduce){html.js:not(.motion-on) [data-reveal]{filter:none!important}}
 /* "Avangard KG" never breaks between its two words. */
 .brand-pair{white-space:nowrap}
 /* The header's .brand (a flex logo block) must not turn the quote's brand words into blocks. */
@@ -720,14 +720,16 @@ html.js .faq-item.slide{transform:translate3d(calc((1 - var(--t,1)) * var(--side
 }
 
 /* ---------- Reduced motion: everything visible, nothing moves ---------- */
+/* Reduced motion (phone setting): everything visible, nothing moves, unless the visitor chose
+   "Войти с анимацией" on the entry screen (html.motion-on). */
 @media(prefers-reduced-motion:reduce){
-  html{scroll-behavior:auto}
-  *,*::before,*::after{animation:none!important;transition:none!important}
-  html.js [data-reveal],html.js .word-ink,html.js .hero-title .ch,html.js .hero-media,html.js .hero-card{opacity:1!important;transform:none!important;clip-path:none!important}
-  .quote .w{color:var(--text)}
-  .service{transform:none}
-  .service-art path,.service-art circle{stroke-dashoffset:0}
-  .cursor{display:none}
+  html:not(.motion-on){scroll-behavior:auto}
+  html:not(.motion-on) *,html:not(.motion-on) *::before,html:not(.motion-on) *::after{animation:none!important;transition:none!important}
+  html.js:not(.motion-on) [data-reveal],html.js:not(.motion-on) .word-ink,html.js:not(.motion-on) .hero-title .ch,html.js:not(.motion-on) .hero-media,html.js:not(.motion-on) .hero-card{opacity:1!important;transform:none!important;clip-path:none!important}
+  html:not(.motion-on) .quote .w{color:var(--text)}
+  html:not(.motion-on) .service{transform:none}
+  html:not(.motion-on) .service-art path,html:not(.motion-on) .service-art circle{stroke-dashoffset:0}
+  html:not(.motion-on) .cursor{display:none}
 }
 
 /* ---------- Rendering budget ----------
@@ -740,3 +742,14 @@ html.js .faq-item.slide{transform:translate3d(calc((1 - var(--t,1)) * var(--side
 .crane.is-dim .c-measure,body.at-footer .crane .c-measure,
 .gears.is-dim .g-orbit,body.at-footer .gears .g-orbit,body:not(.past-hero) .gears .g-orbit{animation-play-state:paused}
 @media(max-width:700px){body:not(.past-hero) .crane .c-measure{animation-play-state:paused}}
+
+/* ---------- Entry screen (only when the phone asks for reduced motion) ----------
+   Asks once whether to show the site with its animations; the choice is remembered. */
+.entry{position:fixed;inset:0;z-index:1200;display:flex;align-items:center;justify-content:center;padding:24px;
+  background:radial-gradient(ellipse 70% 55% at 50% 45%,rgba(25,120,190,.22),transparent 70%),rgba(5,8,12,.96)}
+.entry-card{width:min(420px,100%);text-align:center}
+.entry-card img{width:96px;height:96px;margin:0 auto 22px;filter:drop-shadow(0 10px 30px rgba(40,140,230,.45))}
+.entry-card h2{font-family:var(--display);font-weight:600;font-size:clamp(26px,7vw,34px);line-height:1.1;letter-spacing:-.02em}
+.entry-card p{margin:14px auto 26px;max-width:340px;color:var(--muted);font-size:15px;line-height:1.6}
+.entry-card .btn{width:100%;justify-content:center}
+.entry-skip{display:block;margin:14px auto 0;padding:10px;color:var(--muted);font-size:14px;background:none;border:0;text-decoration:underline;text-underline-offset:3px}

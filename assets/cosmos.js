@@ -2,7 +2,11 @@
    accretion disk, plus a working tower crane and meshing gears. Decorative only. */
 (() => {
   'use strict';
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Reduced motion from the phone setting, unless the visitor chose animations on the entry screen.
+  let motionChoice = null;
+  try { motionChoice = localStorage.getItem('avMotion'); } catch (e) {}
+  const prefersReduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduced = prefersReduce && motionChoice !== 'on';
   const fine = matchMedia('(hover:hover) and (pointer:fine)').matches;
   // Touch devices (iPhone, iPad, Android) get the lighter particle budget even when wide.
   const touch = matchMedia('(hover:none) and (pointer:coarse)').matches;
@@ -476,13 +480,20 @@
     drawDisk(true, tilt, rot);
   }
 
+  // Scroll position limits, refreshed with the zones (reading scrollHeight every frame is costly).
+  let maxScroll = 1e9;
+  const rubber = () => scrollY < 0 || scrollY > maxScroll + 1;
   function render(now) {
     ctx.clearRect(0, 0, W, H);
     // Text/card zones are re-measured often while the page moves, but only every 1.5 s when
     // it stands still (then nothing moves under the mask anyway).
     const moved = scrollY !== zonesY;
-    if (now - zonesAt > (moved ? (mobile ? 300 : 200) : 1500)) {
+    // While iPhone bounces past the top/bottom, the text slides but the sky stays: keep the
+    // last zones and the hole brightness, so the planet does not flare up during the bounce.
+    const bounce = rubber();
+    if (!bounce && now - zonesAt > (moved ? (mobile ? 300 : 200) : 1500)) {
       refreshZones(); zonesAt = now; zonesY = scrollY;
+      maxScroll = Math.max(0, document.documentElement.scrollHeight - innerHeight);
       // Crane and gears fade back whenever text would sit on top of them.
       [crane, gears].forEach(el => {
         const r = el.getBoundingClientRect(), area = r.width * r.height || 1;
@@ -669,7 +680,7 @@
     const covered = zones.some(z => !(mobile && z[6]) && over(z));
     // On phones the hole glows behind the hero text, but softer, so the words stay readable.
     const behindHero = mobile && zones.some(z => z[6] && over(z));
-    holeAlpha += ((covered ? .16 : behindHero ? .38 : 1) - holeAlpha) * .06;
+    if (!bounce) holeAlpha += ((covered ? .16 : behindHero ? .38 : 1) - holeAlpha) * .06;
     // Written only when it changes: every style write makes the browser restyle the page.
     const op = (Math.max(0, holeAlpha - .2) / .8 * .5).toFixed(2);
     if (op !== orbitOp) { orbitOp = op; orbit.style.opacity = op; }
@@ -694,7 +705,7 @@
     if (lite && !scrolling && now - last < 28) { raf = requestAnimationFrame(frame); return; }
     const dt = Math.min(.05, (now - last) / 1000); last = now;
     // Scroll speed drives star streaks, gear speed and node drift.
-    const sy = scrollY, st = now;
+    const sy = Math.min(Math.max(scrollY, 0), maxScroll), st = now;
     const raw = (sy - lastScrollY) / Math.max(.008, (st - lastScrollT) / 1000);
     lastScrollY = sy; lastScrollT = st;
     scrollVel += (raw - scrollVel) * .15;

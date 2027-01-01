@@ -2,7 +2,39 @@
   'use strict';
   const root = document.documentElement;
   const body = document.body;
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Reduced motion from the phone setting, unless the visitor chose animations on the entry screen.
+  let motionChoice = null;
+  try { motionChoice = localStorage.getItem('avMotion'); } catch (e) {}
+  const prefersReduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduced = prefersReduce && motionChoice !== 'on';
+
+  /* ---------- Entry screen ----------
+     When the phone asks for reduced motion (iPhone: Settings → Accessibility → Motion), every
+     effect is off. Ask once: "Войти с анимацией" remembers the choice and reloads the page with
+     the intro and all effects; "Без анимации" keeps the calm version. Runs first, so it shows
+     even if something later on the page fails. */
+  if (prefersReduce && motionChoice === null) {
+    const entry = document.createElement('div');
+    entry.className = 'entry'; entry.setAttribute('role', 'dialog'); entry.setAttribute('aria-modal', 'true'); entry.setAttribute('aria-label', 'Вход на сайт');
+    entry.innerHTML = `<div class="entry-card">
+      <img src="assets/brand/logo-192.png?v=3" alt="" width="96" height="96">
+      <h2>Avangard KG</h2>
+      <p>На вашем телефоне включено «Уменьшение движения», поэтому эффекты сайта выключены. Показать сайт с анимацией?</p>
+      <button class="btn btn-primary" type="button" data-motion="on"><span>Войти с анимацией</span><i aria-hidden="true">→</i></button>
+      <button class="entry-skip" type="button" data-motion="off">Без анимации</button>
+    </div>`;
+    document.body.append(entry);
+    entry.addEventListener('click', e => {
+      const b = e.target.closest('[data-motion]');
+      if (!b) return;
+      try { localStorage.setItem('avMotion', b.dataset.motion); } catch (err) {}
+      if (b.dataset.motion === 'on') {
+        try { sessionStorage.removeItem('avIntro'); } catch (err) {}
+        location.reload();
+      } else entry.remove();
+    });
+    entry.querySelector('[data-motion="on"]').focus({ preventScroll: true });
+  }
   const fine = matchMedia('(hover:hover) and (pointer:fine)');
   const phone = matchMedia('(max-width:700px)');
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -336,7 +368,9 @@
     frame = 0;
     if (geoDirty) measureGeo();
     // Read phase: positions come from the cache, so this costs no layout work.
-    const y = scrollY, vh = innerHeight;
+    // iPhone "rubber band" (pulling past the top or bottom) reports scroll beyond the page;
+    // effects use the position clamped to the real page, so nothing jumps while bouncing.
+    const vh = innerHeight, y = clamp(scrollY, 0, Math.max(0, docH - vh));
     const max = Math.max(1, docH - vh);
     const footR = footerEl && R(footerEl, y), footTop = footR ? footR.top : Infinity;
     const pr = processEl ? R(processEl, y) : null;
