@@ -16,7 +16,9 @@ Avangard KG,
 ">
   <meta name="theme-color" content="#05080c">
   <link rel="canonical" href="https://tursundek.github.io/AVANGARD-KG/">
-  <link rel="icon" href="favicon.png" type="image/png">
+  <!-- Small icons instead of the 600 KB favicon.png: the browser tab needs only 96 px. -->
+  <link rel="icon" href="assets/brand/logo-96.png?v=3" type="image/png" sizes="96x96">
+  <link rel="apple-touch-icon" href="assets/brand/logo-192.png?v=3">
 
   <meta property="og:type" content="website">
   <meta property="og:locale" content="ru_RU">
@@ -142,9 +144,12 @@ Avangard KG,
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://images.unsplash.com">
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Unbounded:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="preload" as="image" href="https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1800&q=85">
-  <link rel="stylesheet" href="assets/app.css?v=22">
+  <link rel="preload" as="image" href="https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1800&q=85"
+    imagesrcset="https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=800&q=85 800w, https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1200&q=85 1200w, https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1800&q=85 1800w"
+    imagesizes="100vw" fetchpriority="high">
+  <link rel="stylesheet" href="assets/app.css?v=35">
   <script>
     // Enables entrance styles only when scripts run; text stays visible otherwise.
     (function(){
@@ -176,7 +181,7 @@ Avangard KG,
     <div class="intro-grid"></div>
     <div class="intro-stage">
       <div class="intro-logo">
-        <img src="assets/brand/logo-512.png?v=3" alt="Логотип Avangard KG" width="512" height="512">
+        <img src="assets/brand/logo-512.png?v=3" srcset="assets/brand/logo-192.png?v=3 192w, assets/brand/logo-320.png?v=3 320w, assets/brand/logo-512.png?v=3 512w" sizes="(max-width:700px) 96px, 176px" alt="Логотип Avangard KG" width="512" height="512" decoding="async">
         <i class="intro-scan"></i>
       </div>
       <div class="intro-inner">
@@ -275,7 +280,9 @@ Avangard KG,
       </div>
 
       <figure class="hero-media" id="heroMedia">
-        <img fetchpriority="high" src="https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1800&q=85" alt="Avangard KG">
+        <img fetchpriority="high" src="https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1800&q=85"
+          srcset="https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=800&q=85 800w, https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1200&q=85 1200w, https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1800&q=85 1800w"
+          sizes="100vw" alt="Avangard KG">
         <figcaption class="glass hero-card">
           <small>Работа на объекте</small>
           <strong>Строим и ведём объекты</strong>
@@ -303,7 +310,9 @@ Avangard KG,
 
           <div class="about-cols">
             <div class="about-img" data-reveal="clip">
-              <img loading="lazy" src="https://images.unsplash.com/photo-1503387762-592deb58ef4e?auto=format&fit=crop&w=1400&q=85" alt="Строительная команда">
+              <img loading="lazy" decoding="async" src="https://images.unsplash.com/photo-1503387762-592deb58ef4e?auto=format&fit=crop&w=1400&q=85"
+                srcset="https://images.unsplash.com/photo-1503387762-592deb58ef4e?auto=format&fit=crop&w=700&q=85 700w, https://images.unsplash.com/photo-1503387762-592deb58ef4e?auto=format&fit=crop&w=1000&q=85 1000w, https://images.unsplash.com/photo-1503387762-592deb58ef4e?auto=format&fit=crop&w=1400&q=85 1400w"
+                sizes="(max-width:1080px) 92vw, 46vw" alt="Строительная команда">
             </div>
 
             <div class="facts" data-reveal="up">
@@ -666,7 +675,7 @@ Avangard KG,
     </a>
   </div>
 
-  <script src="assets/cosmos.js?v=14" defer></script>
-  <script src="assets/app.js?v=14" defer></script>
+  <script src="assets/cosmos.js?v=23" defer></script>
+  <script src="assets/app.js?v=23" defer></script>
 </body>
 </html>

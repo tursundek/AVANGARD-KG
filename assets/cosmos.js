@@ -4,6 +4,8 @@
   'use strict';
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const fine = matchMedia('(hover:hover) and (pointer:fine)').matches;
+  // Touch devices (iPhone, iPad, Android) get the lighter particle budget even when wide.
+  const touch = matchMedia('(hover:none) and (pointer:coarse)').matches;
   const TAU = Math.PI * 2;
   const rand = (a, b) => a + Math.random() * (b - a);
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -211,17 +213,24 @@
   }
 
   /* ---------- Canvas scene ---------- */
-  let W = 1, H = 1, dpr = 1, mobile = false;
-  const stars = [], nodes = [], disk = [], events = [];
+  let W = 1, H = 1, dpr = 1, mobile = false, lite = false;
+  const stars = [], nodes = [], disk = [], events = [], meteors = [];
+  let nextMeteor = performance.now() + 1800;
+  // Shooting stars: a bright head with a fading tail, crossing the sky diagonally.
+  function spawnMeteor() {
+    const left = Math.random() < .5, a = left ? rand(.32, .62) : Math.PI - rand(.32, .62), sp = rand(650, 1150);
+    meteors.push({ x: rand(W * .08, W * .92), y: rand(-30, H * .4), vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, sp, len: rand(80, mobile ? 150 : 210), life: rand(.55, 1.05), age: 0 });
+  }
   const hole = { x: 0, y: 0, R: 50 };
-  let zones = [], zonesAt = -1e9;
+  let zones = [], zonesAt = -1e9, zonesY = -1, forceLite = false, costAvg = 0, slowFor = 0, mechAt = 0, mechDt = 0, orbitOp = '';
   let mouse = { x: -9999, y: -9999, on: false };
   let scrollVel = 0, lastScrollY = scrollY, lastScrollT = performance.now();
 
   function layout() {
     // Measure the layer itself, so the drawing always matches what is on screen.
     W = layer.clientWidth || innerWidth; H = layer.clientHeight || innerHeight; mobile = W <= 700;
-    dpr = Math.min(devicePixelRatio || 1, mobile ? 1.25 : 1.25);
+    lite = mobile || touch || forceLite;
+    dpr = Math.min(devicePixelRatio || 1, 1.25);
     canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     // Phones: a larger hole, centred in the free band between the header and the hero text.
@@ -240,8 +249,14 @@
     }
     if (mobile) crane.style.width = '';
     stars.length = 0;
-    const sc = mobile ? 110 : 230;
-    for (let i = 0; i < sc; i++) stars.push({ x: rand(0, W), y: rand(0, H), z: rand(.15, 1), r: rand(.3, 1.5), tw: rand(.4, 1.8), ph: rand(0, TAU) });
+    const sc = mobile ? 110 : lite ? 160 : 230;
+    // Depth z drives size, brightness and how fast a star flies past while scrolling.
+    // A few near stars are "big": brighter, with a small four-point sparkle.
+    for (let i = 0; i < sc; i++) {
+      const z = Math.pow(Math.random(), 1.6) * .85 + .15;
+      stars.push({ x: rand(0, W), y: rand(0, H), z, r: .35 + z * 1.25, tw: rand(.4, 1.8), ph: rand(0, TAU), big: z > .8 && Math.random() < .45 });
+    }
+    meteors.length = 0;
     disk.length = 0;
     const dc = mobile ? 170 : 280;
     for (let i = 0; i < dc; i++) {
@@ -253,8 +268,8 @@
     holeBg = null;
   }
 
-  const maskSel = '.service-inner,.fact,.about-img,.contact-inner,.map-card,.regulation,.doc,.hero-media,.section-head,.quote,.hero-row,.process-step,.cycle-visual,.marquee,.foot-top,.faq-head,.faq-item';
-  const textSel = '.doc,.section-head,.quote,.hero-row,.process-step,.marquee,.foot-top,.faq-head,.faq-item';
+  const maskSel = '.service-inner,.fact,.about-img,.contact-inner,.map-card,.regulation,.doc,.hero-media,.section-head,.quote,.hero-row,.process-step,.cycle-visual,.marquee,.foot-top,.faq-head,.faq-item,.hs-bar';
+  const textSel = '.doc,.section-head,.quote,.hero-row,.process-step,.marquee,.foot-top,.faq-head,.faq-item,.hs-bar';
   // Element list and per-element facts (corner radius, kind) are looked up once, not every refresh.
   let zoneEls = null;
   const zoneInfo = new WeakMap();
@@ -290,7 +305,7 @@
   }
 
   function step(now, dt) {
-    const maxNodes = mobile ? 70 : 170;
+    const maxNodes = mobile ? 70 : lite ? 110 : 170;
     if (nodes.length < maxNodes) {
       if (Math.random() < (mobile ? 7 : 14) * dt) nodes.push(spawn('sky'));
       // Only a few nodes circle the hole at once, so it never turns into a swarm.
@@ -307,9 +322,10 @@
       const dx = hole.x - n.x, dy = hole.y - n.y, d = Math.hypot(dx, dy) || 1;
       if (d < warp) {
         const k = 1 - d / warp;
-        // Strong pull, gentle swirl: nodes curve in and fall, instead of piling up in orbit.
-        const pull = k * k * 340 + 30;
-        const swirl = k * 55;
+        // Pull plus a strong sideways swirl: stars spiral around the hole a few times while
+        // they fall in, like matter in an accretion disk.
+        const pull = k * k * 300 + 26;
+        const swirl = k * (140 + k * 160);
         n.vx += (dx / d * pull - dy / d * swirl) * dt;
         n.vy += (dy / d * pull + dx / d * swirl) * dt;
         n.hot = k;
@@ -323,7 +339,8 @@
       n.x += n.vx * dt; n.y += n.vy * dt - scrollVel * dt * 0.08;
       n.vx *= .993; n.vy *= .993;
       n.trail.push(n.x, n.y);
-      const tl = (mobile ? 5 : 8) + Math.round(n.hot * 4);
+      // Calm stars keep a short trail; stars being pulled in stretch into long light streaks.
+      const tl = (mobile ? 4 : 6) + Math.round(n.hot * (mobile ? 12 : 18));
       while (n.trail.length > tl * 2) n.trail.splice(0, 2);
       if (d < swallow * 1.15) {
         if (events.length < 20 && Math.random() < .3) events.push({ x: n.x, y: n.y, t: now, life: 420, type: 'spark' });
@@ -461,8 +478,11 @@
 
   function render(now) {
     ctx.clearRect(0, 0, W, H);
-    if (now - zonesAt > (mobile ? 300 : 200)) {
-      refreshZones(); zonesAt = now;
+    // Text/card zones are re-measured often while the page moves, but only every 1.5 s when
+    // it stands still (then nothing moves under the mask anyway).
+    const moved = scrollY !== zonesY;
+    if (now - zonesAt > (moved ? (mobile ? 300 : 200) : 1500)) {
+      refreshZones(); zonesAt = now; zonesY = scrollY;
       // Crane and gears fade back whenever text would sit on top of them.
       [crane, gears].forEach(el => {
         const r = el.getBoundingClientRect(), area = r.width * r.height || 1;
@@ -485,9 +505,12 @@
     for (let i = 0; i < nodes.length; i++) {
       const a = nodes[i];
       for (let j = i + 1; j < nodes.length; j++) {
-        if (counts[i] >= maxLinks) break;
+        if (counts[i] >= maxLinks || a.hot > .15) break;
         if (counts[j] >= maxLinks) continue;
-        const b = nodes[j], dx = b.x - a.x, dy = b.y - a.y;
+        const b = nodes[j];
+        // Stars falling into the hole break free of the constellation lines.
+        if (b.hot > .15) continue;
+        const dx = b.x - a.x, dy = b.y - a.y;
         if (Math.abs(dx) > linkDist || Math.abs(dy) > linkDist) continue;
         const d = Math.hypot(dx, dy);
         if (d > linkDist) continue;
@@ -512,18 +535,35 @@
       });
     }
     // Trails: calm ones together, the ones falling into the hole in two brighter groups.
-    const TRAIL = [['rgba(110,233,255,.18)', .8], ['rgba(150,236,255,.38)', 1.15], ['rgba(150,236,255,.62)', 1.6]];
-    for (let g = 0; g < 3; g++) {
-      ctx.beginPath(); let any = false;
-      for (const n of nodes) {
-        const grp = n.hot > .1 ? (n.hot > .5 ? 2 : 1) : 0;
-        if (grp !== g || n.trail.length <= 3) continue;
-        const tr = n.trail; ctx.moveTo(tr[0], tr[1]);
-        for (let k = 2; k < tr.length; k += 2) ctx.lineTo(tr[k], tr[k + 1]);
-        any = true;
-      }
-      if (any) { ctx.strokeStyle = TRAIL[g][0]; ctx.lineWidth = TRAIL[g][1]; ctx.stroke(); }
+    // Thin, soft trails, so falling particles read as light, not as sticks.
+    ctx.beginPath(); let anyTrail = false;
+    for (const n of nodes) {
+      if (n.hot > .1 || n.trail.length <= 3) continue;
+      const tr = n.trail; ctx.moveTo(tr[0], tr[1]);
+      for (let k = 2; k < tr.length; k += 2) ctx.lineTo(tr[k], tr[k + 1]);
+      anyTrail = true;
     }
+    if (anyTrail) { ctx.strokeStyle = 'rgba(110,233,255,.12)'; ctx.lineWidth = .6; ctx.stroke(); }
+    // Stars being swallowed: a tapered streak along their spiral path that goes from a faint
+    // violet tail to a white-hot head, glowing more the closer they get.
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const n of nodes) {
+      if (n.hot <= .1 || n.trail.length <= 5) continue;
+      const tr = n.trail, segs = tr.length / 2 - 1;
+      for (let k = 1; k <= segs; k++) {
+        const t = k / segs;
+        ctx.beginPath(); ctx.moveTo(tr[(k - 1) * 2], tr[(k - 1) * 2 + 1]); ctx.lineTo(tr[k * 2], tr[k * 2 + 1]);
+        const rC = Math.round(150 + t * 100), gC = Math.round(120 + t * 130);
+        ctx.strokeStyle = `rgba(${rC},${gC},255,${(t * t * (.35 + n.hot * .6)).toFixed(3)})`;
+        ctx.lineWidth = .3 + t * (1 + n.hot * 1.6);
+        ctx.stroke();
+      }
+      // Soft glow around the head.
+      ctx.beginPath(); ctx.arc(n.x, n.y, 2.2 + n.hot * 3, 0, TAU);
+      ctx.fillStyle = `rgba(200,240,255,${(.1 + n.hot * .18).toFixed(3)})`; ctx.fill();
+    }
+    ctx.restore();
     // Dots: two colours x three brightness levels.
     for (let g = 0; g < 6; g++) {
       ctx.beginPath(); let any = false;
@@ -558,6 +598,36 @@
       }
     }
 
+    // Starfall: while scrolling, stars fly past with light tails (longer for near stars and
+    // faster scrolling). Drawn before the mask, so tails stay in open space, never over text.
+    const sv = Math.abs(scrollVel), dir = Math.sign(scrollVel);
+    const tail = sv > 120 ? Math.min(mobile ? 56 : 80, (sv - 120) * 0.03) : 0;
+    if (tail > 2) {
+      for (let g = 0; g < 2; g++) {
+        ctx.beginPath();
+        for (const s of stars) {
+          if ((s.z > .55) !== (g === 1)) continue;
+          ctx.moveTo(s.x, s.y); ctx.lineTo(s.x, s.y + dir * tail * s.z);
+        }
+        ctx.strokeStyle = g ? 'rgba(215,248,255,.55)' : 'rgba(170,230,255,.22)';
+        ctx.lineWidth = g ? 1.4 : .8; ctx.lineCap = 'round'; ctx.stroke();
+      }
+    }
+
+    // Shooting stars (hidden behind text and cards by the mask below, like everything else).
+    for (const m of meteors) {
+      const f = Math.sin(Math.PI * Math.min(1, m.age / m.life));
+      const tx = m.x - m.vx / m.sp * m.len, ty = m.y - m.vy / m.sp * m.len;
+      const g = ctx.createLinearGradient(m.x, m.y, tx, ty);
+      g.addColorStop(0, `rgba(255,255,255,${(.95 * f).toFixed(3)})`);
+      g.addColorStop(.25, `rgba(180,240,255,${(.45 * f).toFixed(3)})`);
+      g.addColorStop(1, 'rgba(120,220,255,0)');
+      ctx.strokeStyle = g; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(tx, ty); ctx.stroke();
+      ctx.fillStyle = `rgba(255,255,255,${f.toFixed(3)})`;
+      ctx.beginPath(); ctx.arc(m.x, m.y, 1.7, 0, TAU); ctx.fill();
+    }
+
     // Keep particles off text and cards.
     ctx.save();
     ctx.globalCompositeOperation = 'destination-out';
@@ -569,31 +639,40 @@
     // They are drawn in six brightness groups (one fill each) instead of one call per star.
     ctx.save();
     ctx.globalCompositeOperation = 'destination-over';
-    const sv = Math.abs(scrollVel), streak = sv > 900 ? Math.sign(scrollVel) * Math.min(26, (sv - 900) * 0.01) : 0;
+    // Stars: round twinkling points; near ones are bigger and brighter. While scrolling they
+    // fly past with light tails behind them (longer for near stars and faster scrolling).
     const LV = 6;
     for (let g = 0; g < LV; g++) {
       ctx.beginPath(); let anyDot = false;
       for (const s of stars) {
-        const tw = .3 + .7 * (.5 + .5 * Math.sin(now * .00065 * s.tw + s.ph));
-        const a = .12 + tw * .38 * s.z;
-        if (Math.min(LV - 1, ((a - .12) / .38 * LV) | 0) !== g) continue;
-        if (Math.abs(streak) > 2 && s.z > .55) continue;
-        ctx.moveTo(s.x + s.r, s.y); ctx.arc(s.x, s.y, s.r, 0, TAU); anyDot = true;
+        const tw = .35 + .65 * (.5 + .5 * Math.sin(now * .0009 * s.tw + s.ph));
+        const a = .14 + tw * .7 * s.z;
+        if (Math.min(LV - 1, ((a - .14) / .7 * LV) | 0) !== g) continue;
+        const r = s.r * (.8 + tw * .35);
+        ctx.moveTo(s.x + r, s.y); ctx.arc(s.x, s.y, r, 0, TAU); anyDot = true;
       }
-      if (anyDot) { ctx.fillStyle = `rgba(190,242,255,${(.12 + (g + .5) / LV * .38).toFixed(3)})`; ctx.fill(); }
+      if (anyDot) { ctx.fillStyle = `rgba(${g > 3 ? '240,252,255' : '196,240,255'},${(.16 + (g + .5) / LV * .78).toFixed(3)})`; ctx.fill(); }
     }
-    if (Math.abs(streak) > 2) {
-      ctx.strokeStyle = 'rgba(190,242,255,.35)'; ctx.lineWidth = 1; ctx.beginPath();
-      for (const s of stars) if (s.z > .55) { ctx.moveTo(s.x, s.y); ctx.lineTo(s.x, s.y + streak * s.z); }
-      ctx.stroke();
+    // Sparkle rays on the big stars, pulsing with their twinkle.
+    ctx.beginPath();
+    for (const s of stars) {
+      if (!s.big) continue;
+      const tw = .5 + .5 * Math.sin(now * .0012 * s.tw + s.ph), l = s.r * (3 + tw * 4);
+      ctx.moveTo(s.x - l, s.y); ctx.lineTo(s.x + l, s.y); ctx.moveTo(s.x, s.y - l); ctx.lineTo(s.x, s.y + l);
     }
+    ctx.strokeStyle = 'rgba(225,250,255,.45)'; ctx.lineWidth = .6; ctx.stroke();
     ctx.restore();
 
     // The hole dims while text sits over it and returns in the open space between blocks.
     const reach = hole.R * 3.6;
-    const covered = zones.some(z => !(mobile && z[6]) && hole.x + reach > z[0] && hole.x - reach < z[0] + z[2] && hole.y + reach * .5 > z[1] && hole.y - reach * .5 < z[1] + z[3]);
-    holeAlpha += ((covered ? .16 : 1) - holeAlpha) * .06;
-    orbit.style.opacity = (Math.max(0, holeAlpha - .2) / .8 * .5).toFixed(3);
+    const over = z => hole.x + reach > z[0] && hole.x - reach < z[0] + z[2] && hole.y + reach * .5 > z[1] && hole.y - reach * .5 < z[1] + z[3];
+    const covered = zones.some(z => !(mobile && z[6]) && over(z));
+    // On phones the hole glows behind the hero text, but softer, so the words stay readable.
+    const behindHero = mobile && zones.some(z => z[6] && over(z));
+    holeAlpha += ((covered ? .16 : behindHero ? .38 : 1) - holeAlpha) * .06;
+    // Written only when it changes: every style write makes the browser restyle the page.
+    const op = (Math.max(0, holeAlpha - .2) / .8 * .5).toFixed(2);
+    if (op !== orbitOp) { orbitOp = op; orbit.style.opacity = op; }
     ctx.save();
     ctx.globalAlpha = holeAlpha;
     drawHole(now);
@@ -602,28 +681,58 @@
   let holeAlpha = 1;
 
   /* ---------- Loop ---------- */
-  let raf = 0, last = performance.now(), skip = false;
+  let raf = 0, last = performance.now(), scrollAt = -1e9;
   function frame(now) {
     raf = 0;
     if (document.hidden) return;
-    if (mobile && (skip = !skip)) { raf = requestAnimationFrame(frame); return; }
+    // Touch devices draw at ~30 fps by time, not by skipping every other frame: in iPhone
+    // Low Power Mode the screen already runs at 30 Hz, and skipping halved it to a choppy 15.
+    // While the finger is scrolling, every frame is drawn so the stars glide smoothly with
+    // the page; the ~30 fps saving applies only when the page is still.
+    if (scrollY !== lastScrollY) scrollAt = now;
+    const scrolling = now - scrollAt < 350;
+    if (lite && !scrolling && now - last < 28) { raf = requestAnimationFrame(frame); return; }
     const dt = Math.min(.05, (now - last) / 1000); last = now;
     // Scroll speed drives star streaks, gear speed and node drift.
     const sy = scrollY, st = now;
     const raw = (sy - lastScrollY) / Math.max(.008, (st - lastScrollT) / 1000);
     lastScrollY = sy; lastScrollT = st;
     scrollVel += (raw - scrollVel) * .15;
+    // Stars fly past with depth: near stars move almost half as fast as the page itself.
     for (const s of stars) {
-      s.y -= (raw * dt) * s.z * .12;
+      s.y -= (raw * dt) * s.z * .45;
       if (s.y < -4) s.y += H + 8; else if (s.y > H + 4) s.y -= H + 8;
     }
+    // Shooting stars: every few seconds, plus extra ones on a fast flick.
+    if (now > nextMeteor && meteors.length < 3) { spawnMeteor(); nextMeteor = now + rand(lite ? 2200 : 1500, lite ? 5200 : 4200); }
+    if (Math.abs(raw) > 2200 && meteors.length < 4 && Math.random() < 2.5 * dt) spawnMeteor();
+    for (let i = meteors.length - 1; i >= 0; i--) {
+      const m = meteors[i];
+      m.age += dt; m.x += m.vx * dt; m.y += m.vy * dt - raw * dt * .3;
+      if (m.age > m.life) meteors.splice(i, 1);
+    }
+    const cost0 = performance.now();
     step(now, dt);
     render(now);
-    // The crane and gears are only redrawn while they can actually be seen.
-    const bc = document.body.classList;
-    const mechShown = !bc.contains('at-footer');
-    if (mechShown && (!mobile || bc.contains('past-hero')) && !crane.classList.contains('is-dim')) updateCrane(now);
-    if (mechShown && bc.contains('past-hero') && !gears.classList.contains('is-dim')) updateGears(now, dt);
+    // Self-tuning: if a desktop struggles to draw the scene (slow GPU, many tabs), it
+    // quietly switches to the lighter particle budget that phones use. Looks the same, less work.
+    if (!lite) {
+      costAvg += (performance.now() - cost0 - costAvg) * .05;
+      slowFor = costAvg > 9 ? slowFor + dt : 0;
+      if (slowFor > 2.5) { forceLite = true; layout(); }
+    }
+    // The crane and gears move slowly, so their SVG is updated ~30 times a second, not 60:
+    // the eye cannot tell, and the browser restyles the drawing half as often.
+    mechDt += dt;
+    if (now - mechAt >= 30) {
+      mechAt = now;
+      const bc = document.body.classList;
+      const mechShown = !bc.contains('at-footer');
+      if (mechShown && (!mobile || bc.contains('past-hero')) && !crane.classList.contains('is-dim')) updateCrane(now);
+      // Gears are hidden on phones (CSS), so they are not animated there either.
+      if (mechShown && !mobile && bc.contains('past-hero') && !gears.classList.contains('is-dim')) updateGears(now, mechDt);
+      mechDt = 0;
+    }
     raf = requestAnimationFrame(frame);
   }
   layout();
@@ -633,10 +742,12 @@
     return;
   }
   raf = requestAnimationFrame(frame);
-  let lastSize = W + 'x' + H;
+  // Rebuild only on a real size change: a new width (rotation, window resize) or a big height
+  // jump. Small height changes come from the phone's address bar and would make stars jump.
+  let lastW = W, lastH = H;
   new ResizeObserver(() => {
-    const size = layer.clientWidth + 'x' + layer.clientHeight;
-    if (size !== lastSize) { lastSize = size; layout(); }
+    const w = layer.clientWidth, h = layer.clientHeight;
+    if (w !== lastW || Math.abs(h - lastH) > (lite ? 160 : 0)) { lastW = w; lastH = h; layout(); }
   }).observe(layer);
   document.addEventListener('visibilitychange', () => { last = performance.now(); lastScrollT = last; if (!document.hidden && !raf) raf = requestAnimationFrame(frame); });
   if (fine) {

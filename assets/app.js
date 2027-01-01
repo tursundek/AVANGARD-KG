@@ -41,7 +41,9 @@
       word.style.whiteSpace = 'nowrap';
       [...part].forEach(ch => {
         const s = document.createElement('span');
-        s.className = 'ch'; s.textContent = ch; s.style.setProperty('--c', c++);
+        // .ch moves; the gradient sits on the still inner .cg (Safari loses clipped text on moving elements).
+        s.className = 'ch'; s.style.setProperty('--c', c++);
+        const g = document.createElement('span'); g.className = 'cg'; g.textContent = ch; s.append(g);
         if (masked) { const m = document.createElement('span'); m.className = 'mk'; m.append(s); word.append(m); }
         else word.append(s);
       });
@@ -77,7 +79,7 @@
     const range = document.createRange(); range.selectNodeContents(titleMain);
     const box = range.getBoundingClientRect();
     const w = box.width, left = box.left;
-    titleMain.querySelectorAll('.ch').forEach(ch => {
+    titleMain.querySelectorAll('.cg').forEach(ch => {
       // Each letter shows its own slice of one shared gradient.
       const x = ch.getBoundingClientRect().left - left;
       ch.style.backgroundSize = w + 'px 100%';
@@ -107,10 +109,14 @@
     const text = quote.textContent.trim();
     quote.setAttribute('aria-label', text);
     quote.textContent = '';
+    // "Avangard KG" stays on one line: the two brand words share a no-wrap group.
+    const pair = document.createElement('span'); pair.className = 'brand-pair';
     text.split(/\s+/).forEach((w, i) => {
       const s = document.createElement('span');
       s.className = 'w' + (i < 2 ? ' brand' : ''); s.textContent = w; s.setAttribute('aria-hidden', 'true');
-      quote.append(s, ' ');
+      if (i === 0) { pair.append(s, ' '); quote.append(pair); }
+      else if (i === 1) { pair.append(s); quote.append(' '); }
+      else quote.append(s, ' ');
     });
     quoteWords = [...quote.querySelectorAll('.w')];
   }
@@ -139,6 +145,21 @@
       }
       if (t < 1) requestAnimationFrame(step); else el.textContent = final;
     })(start);
+  }
+
+  /* ---------- Blocks enter from different sides, not all from below ---------- */
+  if (!reduced) {
+    const dirs = [
+      ['.section-index', 'left'], ['.facts', 'right'], ['.section-text', 'right'],
+      ['.faq-head', 'left'], ['.contact-main', 'left'], ['.info', 'right'],
+      ['.social-links', 'zoom'], ['.map-card', 'zoom'], ['.regulation', 'blur'], ['.foot-top', 'zoom'],
+    ];
+    dirs.forEach(([sel, d]) => document.querySelectorAll(sel).forEach(el => el.setAttribute('data-reveal', d)));
+    // Full-cycle steps come in one after another, alternating sides.
+    document.querySelectorAll('.process-step').forEach((el, i) => {
+      el.setAttribute('data-reveal', i % 2 ? 'right' : 'left');
+      el.style.setProperty('--d', i * 110 + 'ms');
+    });
   }
 
   /* ---------- Reveal on enter ---------- */
@@ -188,6 +209,80 @@
   body.append(sideIndex);
   const sideLinks = [...sideIndex.children];
 
+  /* ---------- Extra scroll effects (decorative; skipped with reduced motion) ---------- */
+  // Big outline section numbers that drift slower than the page, for depth.
+  // Numbers match the side index; "О компании" already shows its own 01, so it is skipped.
+  const ghostIds = ['about', 'services', 'cycle', 'documents', 'faq', 'contacts', 'map'];
+  const ghostSecs = [], ghosts = [];
+  if (!reduced) ghostIds.forEach((id, i) => {
+    const s = document.getElementById(id);
+    if (!s || id === 'about') return;
+    const g = document.createElement('div');
+    g.className = 'ghost-num'; g.setAttribute('aria-hidden', 'true');
+    g.textContent = String(i + 1).padStart(2, '0');
+    s.prepend(g); ghostSecs.push(s); ghosts.push(g);
+  });
+  // Footer wordmark is "built" from the bottom up behind a laser line.
+  const footWord = document.querySelector('.foot-word');
+  let footRise = null;
+  if (footWord && !reduced) {
+    footRise = document.createElement('div'); footRise.className = 'foot-rise';
+    footWord.before(footRise); footRise.append(footWord);
+  }
+  const contactTitle = document.querySelector('.contact-title');
+  const aboutBox = document.querySelector('.about-img');
+  // After the entrance, the hero letters are free to scatter while scrolling away.
+  if (!reduced) onIntroDone(() => setTimeout(() => heroTitle.classList.add('settled'), 2300));
+  let jLastY = scrollY, jLastT = 0, jVel = 0, skew = 0;
+  // Document tiles flip up like dominoes, each with its own timing (driven by scroll).
+  const docs = reduced ? [] : [...document.querySelectorAll('.doc')];
+  docs.forEach(d => { d.removeAttribute('data-reveal'); d.classList.add('flip'); });
+  // FAQ questions slide in from alternating sides while scrolling.
+  const faqItems = reduced ? [] : [...document.querySelectorAll('.faq-item')];
+  faqItems.forEach((f, i) => { f.classList.add('slide'); f.style.setProperty('--side', i % 2 ? '-1' : '1'); });
+  // Company details decode like a terminal readout the first time they come into view.
+  const infoBox = document.querySelector('.info');
+  if (infoBox && !reduced && 'IntersectionObserver' in window) {
+    const vals = [];
+    infoBox.querySelectorAll('p').forEach(p => {
+      const t = p.lastChild;
+      if (!t || t.nodeType !== 3 || !t.textContent.trim()) return;
+      const v = document.createElement('span'); v.className = 'val'; v.textContent = t.textContent;
+      p.replaceChild(v, t); vals.push(v);
+    });
+    const infoIO = new IntersectionObserver(e => {
+      if (!e[0].isIntersecting) return;
+      infoIO.disconnect();
+      vals.forEach((v, i) => setTimeout(() => scramble(v), i * 90));
+    }, { threshold: 0.35 });
+    infoIO.observe(infoBox);
+  }
+  // Touch screens have no hover: the row nearest the middle of the screen lights up instead.
+  const focusEls = !fine.matches && !reduced ? [...document.querySelectorAll('.doc, .fact-line')] : [];
+  let focused = null;
+
+  // Services: the block pins to the screen and the cards travel right-to-left while the page
+  // scrolls down. The cards stay in the HTML in their order; only their position moves.
+  const hsWrap = document.querySelector('.services');
+  let hs = null;
+  if (hsWrap && !reduced) {
+    const cards = [...hsWrap.querySelectorAll('.service')];
+    const sticky = document.createElement('div'); sticky.className = 'hs-sticky';
+    const track = document.createElement('div'); track.className = 'hs-track';
+    cards.forEach(c => track.append(c));
+    const bar = document.createElement('div'); bar.className = 'hs-bar'; bar.setAttribute('aria-hidden', 'true');
+    bar.innerHTML = `<span class="hs-count">01 / ${String(cards.length).padStart(2, '0')}</span><span class="hs-line"><i></i></span><span class="hs-hint">листайте →</span>`;
+    sticky.append(track, bar); hsWrap.append(sticky);
+    document.getElementById('services').classList.add('hs');
+    hs = { wrap: hsWrap, track, cards, fill: bar.querySelector('i'), count: bar.querySelector('.hs-count'), dist: 0, x: [], w: [], n: -1 };
+  }
+  function hsLayout() {
+    if (!hs) return;
+    hs.dist = Math.max(0, hs.track.scrollWidth - innerWidth);
+    hs.wrap.style.height = (hs.dist + innerHeight) + 'px';
+    hs.x = hs.cards.map(c => c.offsetLeft); hs.w = hs.cards.map(c => c.offsetWidth);
+  }
+
   /* ---------- Scroll-linked scene (one rAF for everything) ---------- */
   const progressBar = document.getElementById('scrollProgress');
   const heroImg = heroMedia.querySelector('img');
@@ -211,19 +306,59 @@
   }
   function setAttr(el, name, val) { if (el.getAttribute(name) !== val) el.setAttribute(name, val); }
 
+  /* Geometry cache: blocks do not move on the page while it scrolls, only the screen does.
+     So each block's page position is measured once and, per frame, the screen position is
+     just "page position - scrollY": no layout reads while scrolling. Positions are measured
+     again only when the page itself changes size (rotation, fonts, an opened question...). */
+  const geo = new Map();
+  let geoDirty = true, docH = 1;
+  function measureGeo() {
+    geoDirty = false;
+    const sy = scrollY;
+    const all = [footerEl, processEl, heroMedia, aboutImg && aboutImg.parentElement, quoteWords.length && quote,
+      hs && hs.wrap, footRise, contactTitle, aboutBox, ...services, ...sections, ...sideSections, ...ghostSecs,
+      ...docs, ...faqItems, ...focusEls];
+    all.forEach(el => {
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      geo.set(el, { top: r.top + sy, height: r.height, left: r.left, width: r.width });
+    });
+    docH = root.scrollHeight;
+  }
+  const R = (el, y) => {
+    const g = geo.get(el);
+    return g ? { top: g.top - y, bottom: g.top + g.height - y, height: g.height, left: g.left, width: g.width } : null;
+  };
+  const markGeo = () => { geoDirty = true; schedule(); };
+  if ('ResizeObserver' in window) new ResizeObserver(markGeo).observe(body);
+
   function scene(now) {
     frame = 0;
-    // Read phase: every layout measurement happens first, so the browser lays out the page once.
+    if (geoDirty) measureGeo();
+    // Read phase: positions come from the cache, so this costs no layout work.
     const y = scrollY, vh = innerHeight;
-    const max = Math.max(1, root.scrollHeight - vh);
-    const footTop = footerEl ? footerEl.getBoundingClientRect().top : Infinity;
-    const pr = processEl ? processEl.getBoundingClientRect() : null;
-    const hr = heroMedia.getBoundingClientRect();
-    const ar = aboutImg ? aboutImg.parentElement.getBoundingClientRect() : null;
-    const qr = quoteWords.length ? quote.getBoundingClientRect() : null;
-    const sr = reduced ? [] : services.map(c => c.getBoundingClientRect());
-    const secTops = sections.map(s => s.getBoundingClientRect().top);
-    const sideTops = sideSections.map(s => s.getBoundingClientRect().top);
+    const max = Math.max(1, docH - vh);
+    const footR = footerEl && R(footerEl, y), footTop = footR ? footR.top : Infinity;
+    const pr = processEl ? R(processEl, y) : null;
+    const hr = R(heroMedia, y);
+    const ar = aboutImg ? R(aboutImg.parentElement, y) : null;
+    const qr = quoteWords.length ? R(quote, y) : null;
+    const sr = reduced || hs ? [] : services.map(c => R(c, y));
+    const hsr = hs ? R(hs.wrap, y) : null;
+    const secTops = sections.map(s => R(s, y).top);
+    const sideTops = sideSections.map(s => R(s, y).top);
+    const gr = ghostSecs.map(s => R(s, y));
+    const fr = footRise ? R(footRise, y) : null;
+    const ctr = contactTitle && !reduced ? R(contactTitle, y) : null;
+    const abr = aboutBox && !reduced ? R(aboutBox, y) : null;
+    const dr = docs.map(d => R(d, y));
+    const fqr = faqItems.map(f => R(f, y));
+    const vw = innerWidth;
+    let best = null, bestD = vh * 0.28;
+    focusEls.forEach(el => {
+      const r = R(el, y), d = Math.abs(r.top + r.height / 2 - vh * 0.48);
+      if (d < bestD) { bestD = d; best = el; }
+    });
 
     // Write phase.
     body.classList.toggle('is-scrolled', y > 20);
@@ -254,8 +389,25 @@
         quoteWords.forEach((w, i) => w.classList.toggle('on', i < lit));
       }
 
-      // Stacked service cards shrink and dim as the next one covers them.
-      services.forEach((card, i) => {
+      // Pinned services: cards move right-to-left; the one in the middle is full size and
+      // bright, the ones at the edges are slightly smaller and dimmer.
+      if (hs && hsr && hs.dist) {
+        const p = clamp(-hsr.top / hs.dist, 0, 1), shift = p * hs.dist, vw = innerWidth;
+        hs.track.style.transform = `translate3d(${(-shift).toFixed(1)}px,0,0)`;
+        hs.fill.style.transform = `scaleX(${p.toFixed(4)})`;
+        let near = 0, nearD = 1e9;
+        hs.cards.forEach((c, i) => {
+          const d = (hs.x[i] + hs.w[i] / 2 - shift - vw / 2) / vw;
+          if (Math.abs(d) < nearD) { nearD = Math.abs(d); near = i; }
+          const a = Math.min(1, Math.abs(d) * 1.4);
+          setVar(c, '--hs', (1 - a * 0.1).toFixed(3));
+          setVar(c, '--ho', (1 - a * 0.55).toFixed(3));
+          setVar(c, '--hr', (clamp(d, -1, 1) * -6).toFixed(2));
+        });
+        if (near !== hs.n) { hs.n = near; hs.count.textContent = `${String(near + 1).padStart(2, '0')} / ${String(hs.cards.length).padStart(2, '0')}`; }
+      }
+      // Stacked service cards (only when the pinned version is off) shrink and dim.
+      if (!hs) services.forEach((card, i) => {
         const next = sr[i + 1];
         if (!next) { setVar(card, '--s', '1'); setVar(card, '--dim', '0'); return; }
         const cr = sr[i];
@@ -277,6 +429,60 @@
         });
       }
     }
+    if (best !== focused) {
+      if (focused) focused.classList.remove('focus');
+      if (best) best.classList.add('focus');
+      focused = best;
+    }
+    if (!reduced) {
+      // Hero letters scatter upward while the first screen scrolls away.
+      if (y < vh * 1.3) setVar(heroTitle, '--out', clamp(y / (vh * 0.75), 0, 1).toFixed(3));
+
+      // "Jelly": photos lean with scroll speed and spring back when scrolling stops.
+      const jdt = jLastT ? Math.max(8, now - jLastT) : 16;
+      jVel += ((y - jLastY) / jdt * 1000 - jVel) * 0.2;
+      jLastY = y; jLastT = now;
+      skew += (clamp(jVel * -0.0022, -5, 5) - skew) * 0.18;
+      if (Math.abs(skew) < 0.02) skew = 0;
+      const sk = skew.toFixed(2) + 'deg';
+      if (hr.bottom > 0 && hr.top < vh) setVar(heroImg, '--skew', sk);
+      if (ar && ar.bottom > 0 && ar.top < vh) setVar(aboutImg, '--skew', sk);
+
+      // Section numbers drift at 70% of the page speed.
+      ghosts.forEach((g, i) => {
+        const r = gr[i];
+        if (r.bottom > -vh * 0.5 && r.top < vh * 1.5) setVar(g, '--gy', (r.top * -0.3).toFixed(0));
+      });
+
+      // Photo and map come in tilted back like a sheet and straighten up.
+      const tilt = r => clamp((r.top - vh * 0.3) / (vh * 0.6), 0, 1).toFixed(3);
+      if (abr && abr.bottom > 0 && abr.top < vh * 1.2) setVar(aboutBox, '--tilt', tilt(abr));
+
+      // Document tiles: the right column lags a little, so the row falls like dominoes.
+      docs.forEach((d, i) => {
+        const r = dr[i];
+        if (r.top > vh * 1.1 || r.bottom < -vh * 0.2) return;
+        const lag = (r.left / vw) * vh * 0.14;
+        setVar(d, '--t', clamp((vh * 0.98 - r.top - lag) / (vh * 0.32), 0, 1).toFixed(3));
+      });
+      // FAQ: each question glides in from its side as it enters the screen.
+      faqItems.forEach((f, i) => {
+        const r = fqr[i];
+        if (r.top > vh * 1.1 || r.bottom < -vh * 0.2) return;
+        setVar(f, '--t', clamp((vh * 0.96 - r.top) / (vh * 0.3), 0, 1).toFixed(3));
+      });
+
+      // Contact heading glides in from the right.
+      if (ctr && ctr.bottom > 0 && ctr.top < vh * 1.2) setVar(contactTitle, '--cx', clamp((ctr.top - vh * 0.25) / (vh * 0.6), 0, 1).toFixed(3));
+
+      // Footer wordmark rises floor by floor behind a laser line; complete at the page end.
+      if (fr && fr.top < vh * 1.1) {
+        let rise = clamp((vh * 0.95 - fr.top) / (fr.height + 20), 0, 1);
+        if (y >= max - 2) rise = 1;
+        setVar(footRise, '--rise', rise.toFixed(3));
+        setVar(footRise, '--scan', (rise > 0 && rise < 1 ? Math.sin(rise * Math.PI) : 0).toFixed(3));
+      }
+    }
     lastY = y; lastT = now;
 
     // Active section in the desktop nav and the side index.
@@ -287,18 +493,24 @@
     sideTops.forEach((top, i) => { if (top < vh * 0.45) sideCurrent = i; });
     sideLinks.forEach((a, i) => setAttr(a, 'aria-current', String(i === sideCurrent)));
 
-    if (marqueeVisible && !reduced && !document.hidden) frame = requestAnimationFrame(scene);
+    // Keep running while the marquee moves or the photos are still springing back.
+    if ((marqueeVisible || skew !== 0) && !reduced && !document.hidden) frame = requestAnimationFrame(scene);
   }
   const schedule = () => { if (!frame) frame = requestAnimationFrame(scene); };
   if (marquee && 'IntersectionObserver' in window) {
     new IntersectionObserver(e => { marqueeVisible = e[0].isIntersecting; lastT = 0; schedule(); }).observe(marquee);
   }
   addEventListener('scroll', schedule, { passive: true });
-  addEventListener('resize', () => { fitAll(); measureMarquee(); schedule(); }, { passive: true });
+  // On phones "resize" also fires when the address bar hides/shows: refit only on a new width.
+  let fitW = innerWidth;
+  addEventListener('resize', () => {
+    if (innerWidth !== fitW) { fitW = innerWidth; fitAll(); measureMarquee(); hsLayout(); geoDirty = true; }
+    schedule();
+  }, { passive: true });
   document.addEventListener('visibilitychange', () => { lastT = 0; schedule(); });
-  document.fonts.ready.then(() => { fitAll(); measureMarquee(); schedule(); });
-  addEventListener('load', () => { fitAll(); measureMarquee(); schedule(); });
-  fitAll(); measureMarquee(); schedule();
+  document.fonts.ready.then(() => { fitAll(); measureMarquee(); hsLayout(); geoDirty = true; schedule(); });
+  addEventListener('load', () => { fitAll(); measureMarquee(); hsLayout(); geoDirty = true; schedule(); });
+  fitAll(); measureMarquee(); hsLayout(); schedule();
 
   /* ---------- Desktop: cursor ring + magnetic buttons ---------- */
   if (reduced || !fine.matches) return;
